@@ -94,8 +94,84 @@ function total(){return cartItems().reduce((s,p)=>s+p.price*cart[p.id],0)}
 function renderCart(){const items=cartItems();document.getElementById('cartLines').innerHTML=items.length?items.map(p=>'<div class="cartline row"><div><b>'+p.name+'</b><div class="muted">₹'+p.price+' each</div></div><div class="qty"><button class="secondary" onclick="changeQty(\''+p.id+'\',-1)">−</button><b>'+cart[p.id]+'</b><button class="secondary" onclick="changeQty(\''+p.id+'\',1)">+</button></div><b>₹'+p.price*cart[p.id]+'</b></div>').join(''):'<p>Your cart is empty.</p>';document.getElementById('cartTotal').textContent='Total: ₹'+total();document.getElementById('checkoutTotal').textContent='Total: ₹'+total();document.getElementById('checkoutBtn').disabled=!items.length}
 function changeQty(id,n){cart[id]=(cart[id]||0)+n;if(cart[id]<=0)delete cart[id];saveCart();renderCart()}
 function showView(v){['shop','cart','checkout','delivery','success'].forEach(x=>document.getElementById(x+'View').classList.toggle('hidden',x!==v));if(v==='cart'||v==='checkout')renderCart();if(v==='delivery')renderOrders();window.scrollTo(0,0)}
-function placeOrder(e){e.preventDefault();const items=cartItems();if(!items.length){alert('Please add products first.');return}const order={id:'BL'+Date.now().toString().slice(-8),createdAt:new Date().toISOString(),name:document.getElementById('customerName').value.trim(),phone:document.getElementById('customerPhone').value.trim(),address:document.getElementById('customerAddress').value.trim(),note:document.getElementById('orderNote').value.trim(),items:items.map(p=>({name:p.name,price:p.price,qty:cart[p.id]})),total:total(),status:'New'};const orders=readOrders();orders.unshift(order);localStorage.setItem('blinko_orders',JSON.stringify(orders));cart={};saveCart();document.getElementById('successText').textContent='Order '+order.id+' saved. WhatsApp संदेश खोलने का प्रयास किया जा रहा है।';showView('success');const lines=order.items.map(i=>i.name+' x '+i.qty+' = ₹'+(i.price*i.qty)).join('\n');const msg='Blinko New Order\nOrder: '+order.id+'\nName: '+order.name+'\nMobile: '+order.phone+'\nAddress: '+order.address+'\nItems:\n'+lines+'\nTotal: ₹'+order.total+'\nNote: '+order.note;window.open('https://wa.me/91'+WHATSAPP_NUMBER+'?text='+encodeURIComponent(msg),'_blank')}
-function renderOrders(){const orders=readOrders();const revenue=orders.reduce((s,o)=>s+o.total,0);document.getElementById('metrics').innerHTML='<div class="card"><b>'+orders.length+'</b><p class="muted">Saved orders</p></div><div class="card"><b>₹'+revenue+'</b><p class="muted">Order value</p></div><div class="card"><b>'+orders.filter(o=>o.status==='Delivered').length+'</b><p class="muted">Delivered</p></div>';document.getElementById('ordersList').innerHTML=orders.length?orders.map(o=>'<article class="card" style="text-align:left;margin-top:12px"><div class="row"><b>'+o.id+' · '+o.name+'</b><span class="status">'+o.status+'</span></div><p class="muted">'+new Date(o.createdAt).toLocaleString()+' · '+o.phone+'</p><p>'+o.address+'</p><p>'+o.items.map(i=>i.name+' × '+i.qty).join('<br>')+'</p><b>₹'+o.total+'</b><label>Status</label><select onchange="updateStatus(\''+o.id+'\',this.value)">'+['New','Accepted','Preparing','Out for Delivery','Delivered','Cancelled'].map(s=>'<option '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select></article>').join(''):'<p class="muted">अभी कोई ऑर्डर सेव नहीं है।</p>'}
+function placeOrder(e){e.preventDefault();const items=cartItems();if(!items.length){alert('Please add products first.');return}const order={id:'BL'+Date.now().toString().slice(-8),createdAt:new Date().toISOString(),name:document.getElementById('customerName').value.trim(),phone:document.getElementById('customerPhone').value.trim(),address:document.getElementById('customerAddress').value.trim(),note:document.getElementById('orderNote').value.trim(),items:items.map(p=>({name:p.name,price:p.price,qty:cart[p.id]})),total:total(),status:'New'};const orders=readOrders();orders.unshift(order);localStorage.setItem('blinko_orders',JSON.stringify(orders));cart={};saveCart();document.getElementById('successText').textContent='Order '+order.id+' saved. WhatsApp संदेश खोलने का प्रयास किया जा रहा है।';showView('success');const lines=order.items.map(i=>i.name+' x '+i.qty+' = ₹'+(i.price*i.qty)).join('\n');const msg='Blinko New Order\nOrder: '+order.id+'\nName: '+order.name+'\nMobile: '+order.phone+'\nAddress: '+order.address+'\nItems:\n'+lines+'\nTotal: ₹'+order.total+'\nNote: '+order.note;
+async function placeOrder(e) {
+  e.preventDefault();
+
+  const items = cartItems();
+
+  if (!items.length) {
+    alert('Please add products first.');
+    return;
+  }
+
+  const order = {
+    id: 'BL' + Date.now().toString().slice(-8),
+    createdAt: new Date().toISOString(),
+    name: document.getElementById('customerName').value.trim(),
+    phone: document.getElementById('customerPhone').value.trim(),
+    address: document.getElementById('customerAddress').value.trim(),
+    note: document.getElementById('orderNote').value.trim(),
+    items: items.map(p => ({
+      name: p.name,
+      price: p.price,
+      qty: cart[p.id]
+    })),
+    total: total(),
+    status: 'New'
+  };
+
+  const { error } = await blinkoSupabase
+    .from('orders')
+    .insert([{
+      customer_name: order.name,
+      phone: order.phone,
+      address: order.address,
+      items: order.items,
+      total_amount: order.total,
+      order_status: 'New',
+      created_at: order.createdAt
+    }]);
+
+  if (error) {
+    console.error('Supabase order error:', error);
+    alert('Order save nahi hua: ' + error.message);
+    return;
+  }
+
+  const orders = readOrders();
+  orders.unshift(order);
+  localStorage.setItem('blinko_orders', JSON.stringify(orders));
+
+  cart = {};
+  saveCart();
+
+  document.getElementById('successText').textContent =
+    'Order ' + order.id + ' successfully saved!';
+
+  showView('success');
+
+  const lines = order.items.map(i =>
+    i.name + ' x ' + i.qty + ' = ₹' + (i.price * i.qty)
+  ).join('\n');
+
+  const msg = 'Blinko New Order\n' +
+    'Order: ' + order.id + '\n' +
+    'Name: ' + order.name + '\n' +
+    'Mobile: ' + order.phone + '\n' +
+    'Address: ' + order.address + '\n' +
+    'Items:\n' + lines + '\n' +
+    'Total: ₹' + order.total + '\n' +
+    'Note: ' + order.note;
+
+  window.open(
+    'https://wa.me/91' + WHATSAPP_NUMBER +
+    '?text=' + encodeURIComponent(msg),
+    '_blank'
+  );
+}
+
+function renderOrders(){const orders=readOrders();const revenue=orders.reduce((s,o)=>s+o.total,0);document.getElementById('metrics').innerHTML='<div class="card"><b>'+orders.length+'</b><p class="muted">Saved orders</p></div><div class="card"><b>₹'+revenue+'</b><p class="muted">Order value</p></div><div class="card"><b>'+orders.filter(o=>o.status==='Delivered').length+'</b><p class="muted">Delivered</p></div>';document.getElementById('ordersList').innerHTML=orders.length?orders.map(o=>'<article class="card" style="text-align:left;margin-top:12px"><div class="row"><b>'+o.id+' · '+o.name+'</b><span class="status">'+o.status+'</span></div><p class="muted">'+new Date(o.createdAt).toLocaleString()+' · '+o.phone+'</p><p>'+o.address+'</p><p>'+o.items.map(i=>i.name+' × '+i.qty).join('<br>')+'</p><b>₹'+o.total+'</b><label>Status</label><select onchange="updateStatus(\''+o.id+'\',this.value)">'+['New','Accepted','Preparing','Out for Delivery','Delivered','Cancelled'].map(s=>'<option '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')+'</select></article>').join(''):'<p class="muted">अभी कोई ऑर्डर सेव नहीं है।</p
 function updateStatus(id,status){const orders=readOrders().map(o=>o.id===id?{...o,status}:o);localStorage.setItem('blinko_orders',JSON.stringify(orders));renderOrders()}
 renderProducts();updateCartCount();
 </script>
