@@ -68,6 +68,14 @@ footer{background:var(--ink);color:#fff;text-align:center;padding:24px;margin-to
 </main>
 <footer><h2 style="color:white">🛍️ Blinko</h2><p>Grocery Items | Restaurant Food Items</p><p>Thank you for choosing Blinko!</p></footer>
 <script>
+ // Blinko Supabase Connection
+const BLINKO_SUPABASE_URL = "https://jywakljxvemajqawrfem.supabase.co";
+const BLINKO_SUPABASE_KEY = "sb_publishable_Wh1Ck4v8zLII2chP-GH7Nw_d06Mds71";
+
+const blinkoSupabase = window.supabase.createClient(
+  BLINKO_SUPABASE_URL,
+  BLINKO_SUPABASE_KEY
+);
 const WHATSAPP_NUMBER='9336705149';
 const products=[
  {id:'atta5',name:'Nandi Atta 5 KG',price:215,category:'grocery',icon:'🌾'},
